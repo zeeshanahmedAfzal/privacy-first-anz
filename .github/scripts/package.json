@@ -1,0 +1,13 @@
+{
+  "name": "privacy-first-notify",
+  "version": "2.0.0",
+  "description": "Privacy First notification engine — FCM push + Gmail email + Firestore logs",
+  "main": "notify.js",
+  "dependencies": {
+    "firebase-admin": "^11.8.0",
+    "nodemailer": "^6.9.14"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

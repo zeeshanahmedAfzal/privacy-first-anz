@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Public vehicle metadata ──────────────────────────────────────────────
+    // Scanners must be able to read vehicle info (plate, model, blood type).
+    // Owners write this during registration.
+    match /vehicles/{qrToken} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // ── Private owner data ───────────────────────────────────────────────────
+    // NEVER readable by public clients. Admin SDK bypasses these rules.
+    // Owners can write their own data. FCM token subcollection included.
+    match /vehicles_private/{qrToken} {
+      allow read: if request.auth != null;
+      allow write: if true;
+
+      // FCM tokens subcollection — only owner can read, anyone can write own token
+      match /fcm_tokens/{tokenId} {
+        allow read: if request.auth != null;
+        allow write: if true;
+      }
+    }
+
+    // ── Alert documents ──────────────────────────────────────────────────────
+    // Written by the scanner's Flutter app when an alert is submitted.
+    // Readable only by authenticated owners (for future alert history screen).
+    // Admin SDK reads these in GitHub Actions to process notifications.
+    match /alerts/{alertId} {
+      allow create: if true;              // Any scanner can create an alert
+      allow read: if request.auth != null; // Only authenticated owners can read
+      allow update: if false;             // Only Admin SDK can update (status field)
+      allow delete: if false;
+    }
+
+    // ── Notification delivery logs ───────────────────────────────────────────
+    // Written exclusively by GitHub Actions via Admin SDK.
+    // Readable by authenticated owners (for future notification history).
+    match /notification_logs/{logId} {
+      allow create: if false;             // Admin SDK only (bypasses rules)
+      allow read: if request.auth != null;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

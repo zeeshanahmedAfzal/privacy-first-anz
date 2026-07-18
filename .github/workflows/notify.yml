@@ -1,0 +1,45 @@
+name: 🚨 Privacy First — Vehicle Alert Notification
+
+on:
+  repository_dispatch:
+    types: [vehicle-alert]
+
+jobs:
+  notify-owner:
+    name: "Send FCM Push + Email + Log to Firestore"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: .github/scripts/package.json
+
+      - name: Install Notification Dependencies
+        run: npm install
+        working-directory: .github/scripts
+
+      - name: Run Notification Engine
+        run: node notify.js
+        working-directory: .github/scripts
+        env:
+          # Alert payload from the Flutter app dispatch
+          ALERT_ID:    ${{ github.event.client_payload.alertId }}
+          QR_TOKEN:    ${{ github.event.client_payload.qrToken }}
+          ALERT_TYPE:  ${{ github.event.client_payload.alertType }}
+
+          # Firebase Admin credentials (stored in GitHub Secrets)
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+          # Gmail SMTP credentials (stored in GitHub Secrets)
+          GMAIL_USER:          ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD:  ${{ secrets.GMAIL_APP_PASSWORD }}
+
+          # Optional: Fast2SMS for Indian phone SMS (stored in GitHub Secrets)
+          FAST2SMS_API_KEY:    ${{ secrets.FAST2SMS_API_KEY }}
