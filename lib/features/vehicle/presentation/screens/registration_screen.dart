@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../../core/utils/js_helper.dart' as js_helper;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/print_helper.dart';
 import '../../domain/entities/vehicle_entity.dart';
@@ -72,6 +73,16 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   void initState() {
     super.initState();
     _controller = Get.find<RegistrationController>();
+
+    // Instantly populate values if user session is already active on widget mount
+    final initialUser = _controller.loggedInUser.value;
+    if (initialUser != null) {
+      _dbPhoneController.text = initialUser.ownerPhoneNumber ?? '';
+      _dbEmailController.text = initialUser.ownerEmail ?? '';
+      _selectedBloodType = initialUser.bloodType ?? 'Not Specified';
+      _emergencyContacts.clear();
+      _emergencyContacts.addAll(initialUser.emergencyContacts ?? []);
+    }
 
     // Listen to changes in loggedInUser to populate edit fields
     _userWorker = ever(_controller.loggedInUser, (VehicleEntity? user) {
@@ -574,7 +585,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   decoration: InputDecoration(
                     hintText: 'Type contact (e.g. Mom: 9876543210) & press Enter',
                     hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13.0),
-                    prefixIcon: const Icon(Icons.contact_phone_outlined, color: AppColors.textMuted, size: 20.0),
+                    prefixIcon: IconButton(
+                      icon: const Icon(Icons.contact_phone_outlined, color: AppColors.secondaryCyan, size: 20.0),
+                      tooltip: 'Pick from Contacts',
+                      onPressed: () => _pickContactFromDevice(_emergencyContacts, _contactController),
+                    ),
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.secondaryCyan),
                       onPressed: () => _addContact(_contactController, _emergencyContacts),
@@ -870,7 +885,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   decoration: InputDecoration(
                     hintText: 'Type contact & press Enter',
                     hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13.0),
-                    prefixIcon: const Icon(Icons.contact_phone_outlined, color: AppColors.textMuted, size: 20.0),
+                    prefixIcon: IconButton(
+                      icon: const Icon(Icons.contact_phone_outlined, color: AppColors.secondaryCyan, size: 20.0),
+                      tooltip: 'Pick from Contacts',
+                      onPressed: () => _pickContactFromDevice(_emergencyContacts, _dbContactController),
+                    ),
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.secondaryCyan),
                       onPressed: () => _addContact(_dbContactController, _emergencyContacts),
@@ -1705,6 +1724,127 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         );
       }
     }
+  }
+
+  /// Attempts to select a contact from the device's native contact book (mobile/web select API).
+  /// Falls back to a premium Mock Contact list picker on Desktop/unsupported browsers.
+  Future<void> _pickContactFromDevice(List<String> list, TextEditingController controller) async {
+    try {
+      final result = await js_helper.callSelectMobileContact();
+      final bool success = result['success'] ?? false;
+      if (success) {
+        final String name = result['name'] ?? '';
+        final String tel = result['tel'] ?? '';
+        
+        if (tel.isNotEmpty) {
+          final formatted = name.isNotEmpty ? '$name: $tel' : tel;
+          setState(() {
+            if (!list.contains(formatted)) {
+              list.add(formatted);
+            }
+          });
+          controller.clear();
+        }
+        return;
+      }
+    } catch (_) {}
+    
+    // Fallback: display manual actual contact input entry dialog
+    if (mounted) {
+      _showManualContactEntryDialog(list, controller);
+    }
+  }
+
+  /// Displays an alert entry dialog to enter name and number manually when device select isn't supported.
+  void _showManualContactEntryDialog(List<String> list, TextEditingController controller) {
+    final nameController = TextEditingController();
+    final phoneController = TextEditingController();
+    final entryFormKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20.0),
+            side: BorderSide(color: AppColors.primaryNeon.withOpacity(0.3), width: 1.5),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.add_call, color: AppColors.secondaryCyan),
+              SizedBox(width: 12),
+              Text(
+                'ADD EMERGENCY CONTACT',
+                style: TextStyle(color: Colors.white, fontSize: 14.0, fontWeight: FontWeight.bold, letterSpacing: 1.0),
+              ),
+            ],
+          ),
+          content: Form(
+            key: entryFormKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Enter the contact name and actual mobile number below.',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12.0, height: 1.4),
+                ),
+                const SizedBox(height: 16.0),
+                TextFormField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'CONTACT NAME / LABEL',
+                    hintText: 'e.g. Mom, Dad, Brother, Wife',
+                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 13.0),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) return 'Name is required';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12.0),
+                TextFormField(
+                  controller: phoneController,
+                  decoration: const InputDecoration(
+                    labelText: 'PHONE NUMBER',
+                    hintText: 'e.g. +91 98765 43210',
+                  ),
+                  keyboardType: TextInputType.phone,
+                  style: const TextStyle(color: Colors.white, fontSize: 13.0),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) return 'Phone number is required';
+                    final phoneRegex = RegExp(r'^\+?[0-9\-\s\(\)\.]{7,18}$');
+                    if (!phoneRegex.hasMatch(val.trim())) return 'Invalid number format';
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('CANCEL', style: TextStyle(color: AppColors.textSecondary, fontSize: 12.0)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (entryFormKey.currentState!.validate()) {
+                  final formatted = '${nameController.text.trim()}: ${phoneController.text.trim()}';
+                  setState(() {
+                    if (!list.contains(formatted)) {
+                      list.add(formatted);
+                    }
+                  });
+                  controller.clear();
+                  Navigator.of(dialogContext).pop();
+                }
+              },
+              child: const Text('ADD'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   // --- INTERACTIVE PAYMENT GATEWAY SIMULATOR ---

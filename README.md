@@ -79,20 +79,16 @@ The implementation strictly follows the requested structure, remaining completel
    git push -u origin main
    ```
 
-2. **Configure your GitHub PAT (Personal Access Token)**
-   Update the parameters in [`notification_repository_impl.dart`](file:///c:/Users/user/Desktop/personal/privacy_park/lib/features/notifications/data/repositories/notification_repository_impl.dart):
-   ```dart
-   const String _kGithubOwner = 'YOUR_GITHUB_USERNAME';
-   const String _kGithubRepo  = 'privacy_park';
-   const String _kGithubToken = 'github_pat_YOUR_FINE_GRAINED_TOKEN_HERE';
-   ```
-   *Note: Ensure your fine-grained PAT has **Actions: Read and write** scope for this repository.*
+2. **Create a local `.env` configuration file**
+   Create a `.env` file in the root of the project (this is automatically ignored by `.gitignore` and won't be pushed to GitHub):
+  
 
 3. **Rebuild & Deploy Web App**
+   Compile using Flutter's native `--dart-define-from-file` to safely inject these environment variables at build-time:
    ```bash
-   flutter build web --release
+   flutter build web --release --dart-define-from-file=.env
    npx firebase-tools deploy --only hosting,firestore:rules
    ```
 
 4. **Verify Notification Status**
-   When an alert is sent, you can monitor the real-time execution logs under your GitHub repository's **Actions** tab. Firestore `/notification_logs` will also populate with status receipts for push and email channels.
+   When an alert is sent, you can monitor the real-time execution logs under your GitHub repository's **Actions** tab. Firestore `/notification_logs` will also populate with status receipts for push, email, and SMS channels.

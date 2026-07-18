@@ -6,6 +6,15 @@ import '../../../../core/usecases/usecase.dart';
 import '../../domain/entities/vehicle_entity.dart';
 import '../../domain/repositories/vehicle_repository.dart';
 
+/// Normalizes phone numbers (strips all non-digits, and keeps last 10 digits for consistent comparison)
+String normalizePhoneNumber(String phone) {
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (digits.length > 10) {
+    return digits.substring(digits.length - 10);
+  }
+  return digits;
+}
+
 class VehicleRepositoryImpl implements VehicleRepository {
   // Static cache fallback in case of local simulation testing
   static final Map<String, VehicleEntity> _mockVehiclesDb = {
@@ -53,12 +62,19 @@ class VehicleRepositoryImpl implements VehicleRepository {
         if (doc.exists && doc.data() != null) {
           final data = doc.data()!;
           
-          // Also fetch private metadata to show complete details if scanning
-          final privateDoc = await FirebaseFirestore.instance
-              .collection('vehicles_private')
-              .doc(qrToken)
-              .get();
-          final privateData = privateDoc.data() ?? {};
+          // Try to fetch private metadata gracefully (will succeed for owner, fail for public scanner)
+          Map<String, dynamic> privateData = {};
+          try {
+            final privateDoc = await FirebaseFirestore.instance
+                .collection('vehicles_private')
+                .doc(qrToken)
+                .get();
+            if (privateDoc.exists && privateDoc.data() != null) {
+              privateData = privateDoc.data()!;
+            }
+          } catch (_) {
+            // Expected for unauthenticated public scanners — ignore and proceed with public data only
+          }
 
           final vehicle = VehicleEntity(
             qrToken: qrToken,
@@ -193,6 +209,7 @@ class VehicleRepositoryImpl implements VehicleRepository {
         'emergencyContacts': emergencyContacts,
         'ownerEmail': email,
         'ownerPhoneNumber': ownerPhoneNumber,
+        'normalizedPhoneNumber': normalizePhoneNumber(ownerPhoneNumber),
         'password': password,
         'isPaid': isPaid,
         'renewalDueDate': Timestamp.fromDate(renewalDate),
@@ -235,11 +252,21 @@ class VehicleRepositoryImpl implements VehicleRepository {
       // Look up email by phone if user entered a phone number
       if (!resolvedEmail.contains('@')) {
         try {
-          final query = await FirebaseFirestore.instance
+          final normalizedInput = normalizePhoneNumber(resolvedEmail);
+          var query = await FirebaseFirestore.instance
               .collection('vehicles_private')
-              .where('ownerPhoneNumber', isEqualTo: resolvedEmail)
+              .where('normalizedPhoneNumber', isEqualTo: normalizedInput)
               .limit(1)
               .get();
+
+          if (query.docs.isEmpty) {
+            query = await FirebaseFirestore.instance
+                .collection('vehicles_private')
+                .where('ownerPhoneNumber', isEqualTo: resolvedEmail)
+                .limit(1)
+                .get();
+          }
+
           if (query.docs.isNotEmpty) {
             resolvedEmail = query.docs.first.data()['ownerEmail'] as String? ?? resolvedEmail;
           }
@@ -463,6 +490,7 @@ class VehicleRepositoryImpl implements VehicleRepository {
         batch.update(privateRef, {
           'ownerEmail': email,
           'ownerPhoneNumber': phoneNumber,
+          'normalizedPhoneNumber': normalizePhoneNumber(phoneNumber),
           'emergencyContacts': emergencyContacts,
         });
 

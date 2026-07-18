@@ -33,6 +33,27 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <script>
+    async function selectMobileContact() {
+      try {
+        if (!('contacts' in navigator && 'ContactsManager' in window)) {
+          return { success: false, error: 'Contact Picker API is not supported on this device/browser.' };
+        }
+        const props = ['name', 'tel'];
+        const opts = { multiple: false };
+        const contacts = await navigator.contacts.select(props, opts);
+        if (contacts && contacts.length > 0) {
+          const contact = contacts[0];
+          const name = contact.name && contact.name.length > 0 ? contact.name[0] : '';
+          const tel = contact.tel && contact.tel.length > 0 ? contact.tel[0] : '';
+          return { success: true, name: name, tel: tel };
+        }
+        return { success: false, error: 'No contact selected.' };
+      } catch (e) {
+        return { success: false, error: e.message };
+      }
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

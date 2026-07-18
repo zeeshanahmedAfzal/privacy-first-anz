@@ -18,9 +18,10 @@ import '../models/alert_model.dart';
 //   → Permissions: Actions → Read and write
 //   → Generate token → copy it here
 // ─────────────────────────────────────────────────────────────────────────────
-const String _kGithubOwner = 'YOUR_GITHUB_USERNAME';
-const String _kGithubRepo  = 'privacy_park';
-const String _kGithubToken = 'YOUR_GITHUB_PAT_HERE';
+const String _kGithubOwner = String.fromEnvironment('GITHUB_OWNER', defaultValue: 'zeeshanahmedAfzal');
+const String _kGithubRepo  = String.fromEnvironment('GITHUB_REPO', defaultValue: 'privacy-first-anz');
+const String _kGithubToken = String.fromEnvironment('GITHUB_TOKEN');
+
 
 class NotificationRepositoryImpl implements NotificationRepository {
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
@@ -80,7 +81,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
     required String qrToken,
     required String alertType,
   }) async {
-    if (_kGithubToken == 'YOUR_GITHUB_PAT_HERE') {
+    if (_kGithubToken.isEmpty || _kGithubToken == 'YOUR_GITHUB_PAT_HERE') {
       // PAT not configured yet — skip silently
       return false;
     }
